@@ -152,6 +152,53 @@ def calculate_features(pitches):
 
 
 # --------------------------------------------------------
+#                  CALCULATE TRENDS
+# --------------------------------------------------------
+
+def calculate_trends(early_data, late_data):
+
+    def get_stats(pitches):
+        # Completed plate appearances
+        pa = pitches[pitches["events"].notna()]
+
+        # Balls put into play
+        batted = pitches[
+            (pitches["type"] == "X") &
+            (pitches["launch_speed"].notna())
+        ]
+
+        # Need data in both halves to calculate trends
+        if len(pa) == 0 or len(batted) == 0:
+            return None
+
+        return {
+            "avg_ev": batted["launch_speed"].mean(),
+            "hard_hit": (batted["launch_speed"] >= 95).mean(),
+            "strikeout": pa["events"].isin([
+                "strikeout",
+                "strikeout_double_play"
+            ]).mean(),
+            "walk": pa["events"].isin([
+                "walk",
+                "intent_walk"
+            ]).mean()
+        }
+
+    early = get_stats(early_data)
+    late = get_stats(late_data)
+
+    if early is None or late is None:
+        return None
+
+    return {
+        "ev_trend": late["avg_ev"] - early["avg_ev"],
+        "hard_hit_trend": late["hard_hit"] - early["hard_hit"],
+        "strikeout_trend": late["strikeout"] - early["strikeout"],
+        "walk_trend": late["walk"] - early["walk"]
+    }
+
+
+# --------------------------------------------------------
 #                 GENERATE TRAINING DATA
 # --------------------------------------------------------
 
@@ -185,6 +232,19 @@ def build_training_data(data):
             STEP_SIZE
         ):
             previous_games = games[start:start + WINDOW_SIZE]
+            # Divide the input window into two halves
+            half = WINDOW_SIZE // 2
+
+            early_games = previous_games[:half]
+            late_games = previous_games[half:]
+
+            early_data = player_data[
+                player_data["game_pk"].isin(early_games)
+            ]
+
+            late_data = player_data[
+                player_data["game_pk"].isin(late_games)
+            ]
             future_games = games[
                 start + WINDOW_SIZE:start + 2 * WINDOW_SIZE
             ]
@@ -203,6 +263,12 @@ def build_training_data(data):
             if previous is None or future is None:
                 continue
 
+            # Calculate changes within the input window
+            trends = calculate_trends(early_data, late_data)
+
+            if trends is None:
+                continue
+
             ops_change = future["ops"] - previous["ops"]
 
             training_rows.append({
@@ -218,7 +284,11 @@ def build_training_data(data):
                 "recent_ops": previous["ops"],
                 "future_ops": future["ops"],
                 "ops_change": ops_change,
-                "breakout": int(ops_change >= 0.075)
+                "breakout": int(ops_change >= 0.075),
+                "ev_trend": trends["ev_trend"],
+                "hard_hit_trend": trends["hard_hit_trend"],
+                "strikeout_trend": trends["strikeout_trend"],
+                "walk_trend": trends["walk_trend"],
             })
 
     return pd.DataFrame(training_rows)

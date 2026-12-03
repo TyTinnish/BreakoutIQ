@@ -20,7 +20,7 @@ data_2023 = pd.read_csv("data/training_2023.csv")
 data_2024 = pd.read_csv("data/training_2024.csv")
 data_2025 = pd.read_csv("data/training_2025.csv")
 
-FEATURES = [
+BASE_FEATURES = [
     "avg_exit_velocity",
     "hard_hit_rate",
     "strikeout_rate",
@@ -29,6 +29,15 @@ FEATURES = [
     "batted_balls",
     "recent_ops"
 ]
+
+TREND_FEATURES = [
+    "ev_trend",
+    "hard_hit_trend",
+    "strikeout_trend",
+    "walk_trend"
+]
+
+FEATURES = BASE_FEATURES + TREND_FEATURES
 
 print("--- DATASET SIZES ---")
 
